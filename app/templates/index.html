@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>POS Soto Kuali</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <meta name="theme-color" content="#b45309">
+    <link rel="manifest" href="/static/manifest.json">
+    <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+</head>
+<body class="bg-stone-100 text-stone-800 pb-32 md:pb-6 select-none">
+
+    <!-- Header -->
+    <header class="bg-amber-700 text-white px-4 py-3 shadow-md sticky top-0 z-20 flex justify-between items-center">
+        <div>
+            <h1 class="text-lg font-bold tracking-wide">?? POS Soto Kuali</h1>
+            <p class="text-xs text-amber-200">Kasir Mobile UMKM</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <a href="/admin/menus" class="bg-amber-800 hover:bg-amber-900 px-3 py-2 rounded-xl text-xs font-bold">Menu</a>
+            <a href="/admin/dashboard" class="bg-white text-amber-800 px-3 py-2 rounded-xl text-xs font-bold">Laporan</a>
+            <span id="clock" class="hidden sm:inline text-xs font-mono bg-amber-800 px-2.5 py-1.5 rounded-lg"></span>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-4 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- Kolom Kiri: Filter Kategori & Daftar Menu -->
+        <section class="lg:col-span-2 space-y-4">
+            <div class="flex gap-2 overflow-x-auto pb-1">
+                <button onclick="filterCategory('all')" class="cat-btn active bg-amber-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap min-h-[44px]">
+                    Semua Menu
+                </button>
+                {% for cat in categories %}
+                <button onclick="filterCategory('{{ cat.id }}')" class="cat-btn bg-white text-stone-700 border border-stone-200 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap min-h-[44px]">
+                    {{ cat.name }}
+                </button>
+                {% endfor %}
+            </div>
+
+            <div id="menu-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {% for menu in menus %}
+                <button onclick="addToCart({{ menu.id }}, '{{ menu.name }}', {{ menu.price|float }})"
+                        data-category="{{ menu.category_id }}"
+                        class="menu-card bg-white p-4 rounded-2xl shadow-sm border border-stone-200 active:scale-95 transition text-left flex flex-col justify-between min-h-[110px]">
+                    <span class="font-bold text-stone-800 text-sm sm:text-base leading-snug">{{ menu.name }}</span>
+                    <span class="text-amber-700 font-extrabold text-sm sm:text-base mt-3">Rp {{ "{:,.0f}".format(menu.price).replace(',', '.') }}</span>
+                </button>
+                {% endfor %}
+            </div>
+        </section>
+
+        <!-- Kolom Kanan: Keranjang & Pembayaran -->
+        <section class="bg-white rounded-2xl shadow-md border border-stone-200 p-4 flex flex-col justify-between h-fit lg:sticky lg:top-20">
+            <div>
+                <div class="flex justify-between items-center border-b pb-3 mb-3">
+                    <h2 class="font-bold text-base">Pesanan Saat Ini</h2>
+                    <button onclick="clearCart()" class="text-xs text-red-600 font-semibold px-2 py-1 rounded hover:bg-red-50">Reset</button>
+                </div>
+
+                <div id="cart-items" class="space-y-3 max-h-72 overflow-y-auto pr-1">
+                    <p class="text-sm text-stone-400 text-center py-8">Ketuk menu untuk menambahkan pesanan</p>
+                </div>
+            </div>
+
+            <div class="border-t pt-4 mt-4 space-y-3">
+                <div class="flex justify-between items-center text-lg font-extrabold">
+                    <span>Total</span>
+                    <span id="total-display" class="text-amber-700">Rp 0</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-xs font-semibold text-stone-500 mb-1">Metode</label>
+                        <select id="payment-method" class="w-full border border-stone-300 rounded-xl px-3 py-2.5 text-sm font-semibold bg-stone-50 min-h-[48px]">
+                            <option value="CASH">TUNAI (CASH)</option>
+                            <option value="QRIS">QRIS</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-stone-500 mb-1">Uang Diterima</label>
+                        <input type="number" id="pay-amount" oninput="calculateChange()" placeholder="0"
+                               class="w-full border border-stone-300 rounded-xl px-3 py-2.5 text-sm font-bold text-right min-h-[48px]">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-4 gap-1.5">
+                    <button onclick="setExactPay()" class="bg-stone-100 hover:bg-stone-200 text-xs font-bold py-2 rounded-lg min-h-[40px]">Uang Pas</button>
+                    <button onclick="addPay(20000)" class="bg-stone-100 hover:bg-stone-200 text-xs font-bold py-2 rounded-lg min-h-[40px]">+20rb</button>
+                    <button onclick="addPay(50000)" class="bg-stone-100 hover:bg-stone-200 text-xs font-bold py-2 rounded-lg min-h-[40px]">+50rb</button>
+                    <button onclick="addPay(100000)" class="bg-stone-100 hover:bg-stone-200 text-xs font-bold py-2 rounded-lg min-h-[40px]">+100rb</button>
+                </div>
+
+                <div class="flex justify-between items-center text-sm font-bold bg-stone-50 p-2.5 rounded-xl">
+                    <span class="text-stone-600">Kembalian</span>
+                    <span id="change-display" class="text-emerald-600 text-base">Rp 0</span>
+                </div>
+
+                <button onclick="processCheckout()" id="checkout-btn"
+                        class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white font-bold py-3.5 rounded-xl text-base shadow-md min-h-[52px]">
+                    Bayar & Simpan Transaksi
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal Struk Sukses -->
+    <div id="receipt-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 text-center space-y-4 shadow-xl">
+            <div class="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-2xl font-bold">?</div>
+            <h3 class="text-lg font-extrabold">Transaksi Berhasil!</h3>
+            <div class="bg-stone-50 p-3 rounded-xl text-sm space-y-1 text-left font-mono">
+                <div class="flex justify-between"><span>No. Nota:</span><strong id="rec-inv"></strong></div>
+                <div class="flex justify-between"><span>Total:</span><strong id="rec-total"></strong></div>
+                <div class="flex justify-between"><span>Bayar:</span><strong id="rec-pay"></strong></div>
+                <div class="flex justify-between text-emerald-700"><span>Kembali:</span><strong id="rec-change"></strong></div>
+            </div>
+            <button onclick="closeModal()" class="w-full bg-amber-700 text-white font-bold py-3 rounded-xl min-h-[48px]">Transaksi Baru</button>
+        </div>
+    </div>
+
+    <script>
+        let cart = {};
+        let currentTotal = 0;
+
+        function formatRupiah(num) {
+            return 'Rp ' + Number(num).toLocaleString('id-ID');
+        }
+
+        function filterCategory(catId) {
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                btn.classList.remove('bg-amber-700', 'text-white');
+                btn.classList.add('bg-white', 'text-stone-700');
+            });
+            event.target.classList.remove('bg-white', 'text-stone-700');
+            event.target.classList.add('bg-amber-700', 'text-white');
+
+            document.querySelectorAll('.menu-card').forEach(card => {
+                card.style.display = (catId === 'all' || card.dataset.category === catId) ? 'flex' : 'none';
+            });
+        }
+
+        function addToCart(id, name, price) {
+            if (cart[id]) {
+                cart[id].qty += 1;
+            } else {
+                cart[id] = { id, name, price, qty: 1 };
+            }
+            renderCart();
+        }
+
+        function updateQty(id, delta) {
+            if (!cart[id]) return;
+            cart[id].qty += delta;
+            if (cart[id].qty <= 0) delete cart[id];
+            renderCart();
+        }
+
+        function clearCart() {
+            cart = {};
+            document.getElementById('pay-amount').value = '';
+            renderCart();
+        }
+
+        function renderCart() {
+            const container = document.getElementById('cart-items');
+            const keys = Object.keys(cart);
+            currentTotal = 0;
+
+            if (keys.length === 0) {
+                container.innerHTML = '<p class="text-sm text-stone-400 text-center py-8">Ketuk menu untuk menambahkan pesanan</p>';
+                document.getElementById('total-display').innerText = 'Rp 0';
+                calculateChange();
+                return;
+            }
+
+            container.innerHTML = keys.map(id => {
+                const item = cart[id];
+                const sub = item.price * item.qty;
+                currentTotal += sub;
+                return `
+                    <div class="flex justify-between items-center bg-stone-50 p-2.5 rounded-xl">
+                        <div class="pr-2">
+                            <p class="font-bold text-sm leading-tight">${item.name}</p>
+                            <p class="text-xs text-stone-500">${formatRupiah(item.price)} x ${item.qty}</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="updateQty(${id}, -1)" class="w-9 h-9 bg-white border border-stone-300 rounded-lg font-bold text-lg">-</button>
+                            <span class="font-bold text-sm w-5 text-center">${item.qty}</span>
+                            <button onclick="updateQty(${id}, 1)" class="w-9 h-9 bg-amber-700 text-white rounded-lg font-bold text-lg">+</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('total-display').innerText = formatRupiah(currentTotal);
+            calculateChange();
+        }
+
+        function setExactPay() {
+            document.getElementById('pay-amount').value = currentTotal;
+            calculateChange();
+        }
+
+        function addPay(amount) {
+            const input = document.getElementById('pay-amount');
+            input.value = (Number(input.value) || 0) + amount;
+            calculateChange();
+        }
+
+        function calculateChange() {
+            const pay = Number(document.getElementById('pay-amount').value) || 0;
+            const change = pay - currentTotal;
+            const el = document.getElementById('change-display');
+            el.innerText = change >= 0 ? formatRupiah(change) : 'Kurang ' + formatRupiah(Math.abs(change));
+            el.className = change >= 0 ? 'text-emerald-600 text-base' : 'text-red-600 text-sm';
+        }
+
+        async function processCheckout() {
+            const items = Object.values(cart);
+            if (items.length === 0) return alert('Pilih menu terlebih dahulu!');
+
+            const payAmount = Number(document.getElementById('pay-amount').value) || 0;
+            if (payAmount < currentTotal) return alert('Uang pembayaran kurang!');
+
+            const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+            const res = await fetch('/checkout', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({
+                    items: items,
+                    pay_amount: payAmount,
+                    payment_method: document.getElementById('payment-method').value
+                })
+            });
+
+            const data = await res.json();
+            if (data.status === 'success') {
+                document.getElementById('rec-inv').innerText = data.invoice_number;
+                document.getElementById('rec-total').innerText = formatRupiah(data.total_amount);
+                document.getElementById('rec-pay').innerText = formatRupiah(data.pay_amount);
+                document.getElementById('rec-change').innerText = formatRupiah(data.change_amount);
+                document.getElementById('receipt-modal').classList.remove('hidden');
+                document.getElementById('receipt-modal').classList.add('flex');
+                clearCart();
+            } else {
+                alert(data.message);
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('receipt-modal').classList.add('hidden');
+            document.getElementById('receipt-modal').classList.remove('flex');
+        }
+
+        setInterval(() => {
+            document.getElementById('clock').innerText = new Date().toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'});
+        }, 1000);
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').catch(() => {});
+            });
+        }
+    </script>
+</body>
+</html>
